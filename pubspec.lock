@@ -53,10 +53,10 @@ packages:
     dependency: "direct main"
     description:
       name: fit_scale
-      sha256: fb64937ca2eee7d996bcdc7e4d4f3a4820915b907ba9e8c86682cf8e67127a68
+      sha256: "33a5132e29aea7ac5007c52b01a0547a8be41eae12da5066422208b4e3604a3b"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.1"
+    version: "0.11.0"
   flutter:
     dependency: "direct main"
     description: flutter
