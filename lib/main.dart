@@ -10,6 +10,8 @@ void main() => runApp(const PlaygroundApp());
 
 const _pubUrl = 'https://pub.dev/packages/fit_scale';
 const _repoUrl = 'https://github.com/arahimli/fit_scale';
+const _articleUrl =
+    'https://medium.com/@arahimli/your-flutter-app-breaks-on-small-phones-heres-a-live-demo-of-why-and-the-fix-cea5fe840a3a';
 const _sourceUrl = 'https://github.com/arahimli/fit_scale_playground';
 
 /// What the page shows first.
@@ -200,6 +202,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
               ),
               _link('pub.dev', _pubUrl),
               _link('GitHub', _repoUrl),
+              _link('Article', _articleUrl),
             ],
           ),
           const SizedBox(height: 4),

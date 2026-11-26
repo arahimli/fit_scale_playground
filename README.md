@@ -2,6 +2,8 @@
 
 **Live: https://arahimli.github.io/fit_scale_playground/**
 
+The story behind it: [Your Flutter app breaks on small phones. Here's a live demo of why — and the fix](https://medium.com/@arahimli/your-flutter-app-breaks-on-small-phones-heres-a-live-demo-of-why-and-the-fix-cea5fe840a3a) (Medium).
+
 One "Order summary" screen, rendered twice side by side: once sized the
 [flutter_screenutil](https://pub.dev/packages/flutter_screenutil) way
 (`.w`, `.h`, `.sp`, `.r`, fixed `SizedBox(height: x.h)`), once with
