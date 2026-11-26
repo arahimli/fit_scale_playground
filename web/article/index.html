@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Flutter app breaks on small phones. Here's a live demo of why — and the fix</title>
+  <meta name="description" content="flutter_screenutil's linear scaling broke one Flutter screen in 24 of 24 device and text-size cases. fit_scale broke it in 0. A live playground shows both side by side.">
+  <meta property="og:title" content="Your Flutter app breaks on small phones. Here's a live demo of why — and the fix">
+  <meta property="og:description" content="flutter_screenutil vs fit_scale, side by side, on small phones, tablets, foldables and large system text.">
+  <meta property="og:image" content="https://arahimli.github.io/fit_scale_playground/article/iphone-se-text-2x.png">
+  <meta property="og:type" content="article">
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; background: #fff; color: #1f2328; font: 18px/1.65 Georgia, "Times New Roman", serif; }
+    main { max-width: 700px; margin: 0 auto; padding: 32px 16px 64px; }
+    h1, h2 { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.25; }
+    h1 { font-size: 34px; margin: 0 0 24px; }
+    h2 { font-size: 24px; margin: 40px 0 12px; }
+    a { color: #2d5bff; }
+    code { font: 15px/1.5 Menlo, Consolas, monospace; background: #f4f5f7; padding: 1px 4px; border-radius: 4px; }
+    pre { background: #f4f5f7; padding: 14px 16px; border-radius: 8px; overflow-x: auto; }
+    pre code { padding: 0; background: none; }
+    figure { margin: 28px 0; }
+    img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+    figcaption { text-align: center; font-size: 15px; color: #6b7280; margin-top: 8px; }
+    li { margin: 6px 0; }
+  </style>
+</head>
+<body>
+<main>
+<article>
+<h1>Your Flutter app breaks on small phones. Here's a live demo of why — and the fix</h1>
+
+<p>I took one ordinary Flutter screen designed at 360×690 and tried it on 8 phone and tablet sizes, at 3 system text sizes. That makes 24 cases. Sized the flutter_screenutil way, it broke in 24 of them. Sized with fit_scale, the Flutter package I wrote to fix this, it broke in 0.</p>
+
+<p>You don't have to take my word for it. <strong><a href="https://arahimli.github.io/fit_scale_playground/?device=1&amp;text=2">Open the live playground</a></strong>: the same screen, rendered both ways side by side, with a counter under each that shows what broke. Nothing to install. It opens on an iPhone SE with the system text size doubled, where the difference is easiest to see.</p>
+
+<figure>
+  <img src="https://arahimli.github.io/fit_scale_playground/article/iphone-se-text-2x.png" alt="iPhone SE at system text ×2.0: the flutter_screenutil pane shows 6 outlined problems, the fit_scale pane none">
+  <figcaption>iPhone SE, system text ×2.0. Left: 6 problems, outlined; the card's text runs into the list tiles. Right: the card grows to fit.</figcaption>
+</figure>
+
+<h2>Linear scaling has no floor and no ceiling</h2>
+
+<p>flutter_screenutil multiplies every design value by the screen's size over the design size: <code>.w</code> is <code>v × width / 360</code>, <code>.h</code> is <code>v × height / 690</code>, and <code>.sp</code> follows width. That works near the design size. Away from it, the same multiplication shrinks and stretches things that should not change.</p>
+
+<p>This is what it did to one screen, an order summary with an avatar, a product card, three list tiles, a caption and a button:</p>
+
+<ul>
+  <li><strong>iPhone SE 320×568, default text:</strong> overflowed by 4.9 px, button 39.5 px tall, 11 sp caption drawn at 9.8 px.</li>
+  <li><strong>Galaxy Z Fold cover 280×653:</strong> caption drawn at 8.6 px, the 56×56 avatar became 44×53.</li>
+  <li><strong>Any phone, system text ×2.0:</strong> fixed <code>.h</code> heights overflowed by 167–204 px.</li>
+  <li><strong>iPad mini 744×1133:</strong> overflowed by 34 px at default text, avatar 116×92.</li>
+  <li><strong>Phone landscape 874×402:</strong> button 28 px tall, overflow 164 px, avatar 4.2 times wider than tall.</li>
+</ul>
+
+<p>Four things go wrong, and none of them is specific to this screen:</p>
+
+<ul>
+  <li><strong>Fixed heights overflow.</strong> <code>SizedBox(height: 104.h)</code> around text is the README's own pattern. The box shrinks with the screen, the text grows with the user's text size, and they collide.</li>
+  <li><strong>Touch targets shrink.</strong> A 48 px button becomes 39.5 px on an iPhone SE, below both Material's 48 and Apple's 44.</li>
+  <li><strong>Text goes below the design.</strong> An 11 px caption is drawn at 8.6 px on a Fold cover screen.</li>
+  <li><strong>Shapes distort.</strong> <code>56.w × 56.h</code> is only square when the screen has the design's aspect ratio. In landscape the round avatar becomes a pill.</li>
+</ul>
+
+<h2>What the playground shows</h2>
+
+<p>The <a href="https://arahimli.github.io/fit_scale_playground/">playground</a> draws the order screen twice. The left pane uses screenutil's math, the right pane uses fit_scale. Each pane is rendered at the real device's size with its own <code>MediaQuery</code>, then scaled down to fit your browser.</p>
+
+<p>You control three things:</p>
+
+<ul>
+  <li><strong>Device:</strong> Galaxy Z Fold cover (280×653), iPhone SE (320×568), a compact Android (360×640), iPhone 16 Pro (402×874), iPad mini (744×1133), a phone in landscape (874×402), and a Pixel Fold's inner screen (841×701) with a simulated fold, half-opened or flat.</li>
+  <li><strong>System text size:</strong> from ×1.0 to ×2.0, the setting many users raise on their phones.</li>
+  <li><strong>FitDebugOverlay:</strong> fit_scale's debug panel, switched on over the right pane.</li>
+</ul>
+
+<p>Under each pane, a counter checks the rendered screen live: overflow, tap targets under 48 px, text drawn under 11 px, a round avatar that is no longer round, and text or buttons lying across the fold. Every problem is outlined on the screen in its color. Tap a count to list them, for example <code>Tile "Shipping address" 292×43 px</code>.</p>
+
+<p>One honest note. flutter_screenutil keeps its scale in a global singleton, so two panes of different sizes cannot both run under <code>ScreenUtilInit</code> on one page. The left pane applies the same formulas per pane instead, and a <a href="https://github.com/arahimli/fit_scale_playground/blob/main/test/linear_screenutil_test.dart">test</a> checks that its numbers match the real package (5.9.3) on every device in the picker.</p>
+
+<p>Links open a given case: <code>?device=6&amp;text=1.3&amp;overlay=1</code> is the Pixel Fold at text ×1.3 with the overlay on. There the screenutil pane shows 17 problems, 10 of them across the fold, and the fit_scale pane splits its content into one column on each side of the fold.</p>
+
+<figure>
+  <img src="https://arahimli.github.io/fit_scale_playground/article/pixel-fold.png" alt="Pixel Fold, half-opened, text ×1.3: 17 outlined problems in the flutter_screenutil pane, none in the fit_scale pane with FitDebugOverlay on">
+  <figcaption>Pixel Fold, half-opened. Left: 17 problems, 10 of them across the fold. Right: FitHingeLayout puts one column on each side.</figcaption>
+</figure>
+
+<h2>The fix: clamp the factors, and let boxes grow</h2>
+
+<p>fit_scale keeps the idea of a design size but puts limits on the scaling. Each of the four failures above gets its own rule:</p>
+
+<ul>
+  <li><strong>Fixed heights overflow</strong> → <code>FitBox</code> is a minimum height, not a fixed one, so big text makes the box taller.</li>
+  <li><strong>Touch targets shrink</strong> → <code>fit.tap()</code> and <code>FitBox(interactive: true)</code> never go below 48 px (Android) or 44 px (iOS).</li>
+  <li><strong>Text goes below the design</strong> → <code>fit.sp()</code> only grows, up to 1.15×; the user's text size applies on top as usual.</li>
+  <li><strong>Shapes distort</strong> → <code>fit.r()</code> and <code>FitSquare</code> use one factor from the shortest side, so circles stay circles.</li>
+</ul>
+
+<p>Width, height and uniform scale stay within 0.9–1.25 by default. A small phone no longer shrinks the layout to 78 %, and a tablet no longer blows it up to 200 %.</p>
+
+<p>The code barely changes. Before:</p>
+
+<pre><code>SizedBox(
+  height: 104.h,
+  child: Text('Wireless Headphones', style: TextStyle(fontSize: 18.sp)),
+)</code></pre>
+
+<p>After:</p>
+
+<pre><code>final fit = context.fit;
+
+FitBox(
+  height: 104,
+  child: Text('Wireless Headphones', style: TextStyle(fontSize: fit.sp(18))),
+)</code></pre>
+
+<p>Setup is one widget at the root:</p>
+
+<pre><code>void main() =&gt; runApp(
+  const FitScaleScope(
+    config: FitScaleConfig(designSize: Size(360, 690)),
+    child: MaterialApp(home: CheckoutPage()),
+  ),
+);</code></pre>
+
+<p>Three more pieces cover what clamping alone cannot:</p>
+
+<ul>
+  <li><strong><code>FitText</code></strong> shrinks text only where nothing can grow, such as initials in an avatar, and never below a readable minimum.</li>
+  <li><strong><code>FitLayout</code></strong> switches layouts at Material 3's window size classes, so a tablet or a landscape phone gets two columns instead of one stretched one.</li>
+  <li><strong><code>FitHingeLayout</code></strong> puts content on either side of a half-open fold or a hinge, which is what the Pixel Fold case in the playground shows.</li>
+</ul>
+
+<p>The library imports only <code>package:flutter/widgets.dart</code>. It works the same with Material, Cupertino or your own design system, from Flutter 3.24 to the latest stable.</p>
+
+<h2>Moving an existing app off flutter_screenutil</h2>
+
+<p>Migration takes three steps: swap the import, find what still breaks, fix those spots.</p>
+
+<p><strong>1. Swap the import.</strong> A command makes the mechanical edits for you:</p>
+
+<pre><code>dart pub add fit_scale
+dart run fit_scale:migrate          # dry run: shows what it would change
+dart run fit_scale:migrate --apply  # writes it</code></pre>
+
+<p>It changes the import to <code>package:fit_scale/extensions.dart</code>, <code>ScreenUtilInit(</code> to <code>FitScreenUtilInit(</code> (same arguments), and <code>ScreenUtil()</code> to <code>FitScreenUtil()</code> (same instance API). Your <code>.w</code>, <code>.h</code>, <code>.r</code> and <code>.sp</code> calls keep compiling, now backed by clamped factors. Whatever it cannot change safely, it lists by file and line. On flutter_screenutil's own example app it changed 7 files, and the 5 compile errors left were all on its list.</p>
+
+<p><strong>2. Find what still breaks.</strong> The swap alone is not the fix. On the demo screen it took failing cases from 24 to 21. Text no longer shrinks, but a fixed <code>SizedBox(height: x.h)</code> built around that text can now overflow more. Run fit_scale's test harness on each screen to get the list:</p>
+
+<pre><code>testFitScale('checkout', () =&gt; const MyApp(home: CheckoutPage()));</code></pre>
+
+<p><strong>3. Fix what it reports.</strong> Three replacements cover most of it:</p>
+
+<ul>
+  <li><code>SizedBox(height: 52.h)</code> around text → <code>FitBox(height: 52)</code></li>
+  <li><code>height: 48.h</code> on a button or tile → <code>FitBox(height: 48, interactive: true)</code></li>
+  <li><code>width: 56.w, height: 56.h</code> → <code>FitSquare(size: 56)</code></li>
+</ul>
+
+<p>After step 3 the demo screen fails 0 of 24 cases.</p>
+
+<h2>Catch it before your users do</h2>
+
+<p>A layout bug on a 320-wide phone usually reaches production because nobody on the team owns one. fit_scale gives you three ways to see these problems without the device:</p>
+
+<ul>
+  <li><strong>Test harness.</strong> <code>testFitScale</code> renders a screen on 11 device sizes at 3 system text sizes. It fails on overflow, small tap targets and tiny text, and writes an HTML report of every case plus a table in your CI job summary. It can also compare against an earlier run and list what regressed.</li>
+  <li><strong>Debug overlay.</strong> Wrap the app in <code>FitDebugOverlay</code> and it outlines small tap targets, small text and cut-off text on the running app, with the same thresholds as the harness. The playground's toggle shows it.</li>
+  <li><strong>DevTools tab.</strong> In Flutter DevTools, a <code>fit_scale</code> tab shows the screen size, window class, scale factors and fold, lists the overlay's problems, and has a slider that changes the system text size of the running app without touching device settings.</li>
+</ul>
+
+<h2>Try it</h2>
+
+<p>Open the <a href="https://arahimli.github.io/fit_scale_playground/">playground</a>, pick the smallest phone, drag the text size to ×2.0 and watch the counter under each pane. Then try it on your own screens:</p>
+
+<pre><code>flutter pub add fit_scale</code></pre>
+
+<ul>
+  <li>Package: <a href="https://pub.dev/packages/fit_scale">pub.dev/packages/fit_scale</a></li>
+  <li>Source and issues: <a href="https://github.com/arahimli/fit_scale">github.com/arahimli/fit_scale</a></li>
+  <li>Playground source: <a href="https://github.com/arahimli/fit_scale_playground">github.com/arahimli/fit_scale_playground</a></li>
+</ul>
+
+<p>If it saves you a bug report, a like on pub.dev or a star on GitHub helps other Flutter developers find it. If it breaks on a screen of yours, open an issue with the device size and text size, and I will add it to the harness.</p>
+</article>
+</main>
+</body>
+</html>
