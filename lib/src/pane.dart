@@ -65,6 +65,16 @@ class _DevicePaneState extends State<DevicePane> {
   /// What the last scan found; read by the tests.
   List<Problem> get problems => _problems;
 
+  /// The count chip the visitor tapped: only that kind is outlined and
+  /// its list is shown over the screen. Null: every problem outlined.
+  ProblemKind? _selected;
+
+  ProblemKind? get _shown =>
+      _problems.any((p) => p.kind == _selected) ? _selected : null;
+
+  void _select(ProblemKind kind) =>
+      setState(() => _selected = _shown == kind ? null : kind);
+
   @override
   void dispose() {
     _scanScheduled = false;
@@ -169,13 +179,16 @@ class _DevicePaneState extends State<DevicePane> {
       ),
     );
 
-    if (device.fold != null && !overlay) {
-      final x = device.fold!.center.dx * scale;
-      scaled = Stack(
-        children: [
-          scaled,
+    final shown = _shown;
+    final outlined = shown == null
+        ? _problems
+        : _problems.where((p) => p.kind == shown).toList();
+    scaled = Stack(
+      children: [
+        scaled,
+        if (device.fold != null && !overlay)
           Positioned(
-            left: x - 1,
+            left: device.fold!.center.dx * scale - 1,
             top: 0,
             bottom: 0,
             width: 2,
@@ -183,9 +196,28 @@ class _DevicePaneState extends State<DevicePane> {
               child: ColoredBox(color: Color(0x55202124)),
             ),
           ),
-        ],
-      );
-    }
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: _OutlinePainter(outlined, scale, bold: shown != null),
+            ),
+          ),
+        ),
+        if (shown != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ExcludeSemantics(
+              child: _Details(
+                kind: shown,
+                problems: outlined,
+                onClose: () => setState(() => _selected = null),
+              ),
+            ),
+          ),
+      ],
+    );
 
     if (isFit) {
       // FitDebugOverlay works in page coordinates and measures tap
@@ -252,7 +284,13 @@ class _DevicePaneState extends State<DevicePane> {
             excluding: widget.debugOverlay,
             child: SizedBox(
               height: PaneChrome.counts,
-              child: _Counts(problems: _problems, theme: theme, device: device),
+              child: _Counts(
+                problems: _problems,
+                theme: theme,
+                device: device,
+                selected: shown,
+                onSelect: _select,
+              ),
             ),
           ),
         ],
@@ -324,11 +362,15 @@ class _Counts extends StatelessWidget {
     required this.problems,
     required this.theme,
     required this.device,
+    required this.selected,
+    required this.onSelect,
   });
 
   final List<Problem> problems;
   final ThemeData theme;
   final Device device;
+  final ProblemKind? selected;
+  final ValueChanged<ProblemKind> onSelect;
 
   static const _bad = Color(0xFFC62828);
   static const _good = Color(0xFF2E7D32);
@@ -344,15 +386,33 @@ class _Counts extends StatelessWidget {
       padding: const EdgeInsets.only(top: 10),
       child: Column(
         children: [
-          Text(
-            total == 0
-                ? 'No problems'
-                : '$total problem${total == 1 ? '' : 's'}',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: total == 0 ? _good : _bad,
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: total == 0
+                      ? 'No problems'
+                      : '$total problem${total == 1 ? '' : 's'}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: total == 0 ? _good : _bad,
+                  ),
+                ),
+                if (total > 0)
+                  TextSpan(
+                    text: selected == null
+                        ? '  · outlined · tap a count for the list'
+                        : '  · tap the count again to close',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 6),
           Wrap(
@@ -367,29 +427,174 @@ class _Counts extends StatelessWidget {
   }
 
   Widget _chip(ProblemKind kind) {
-    final mine = problems.where((p) => p.kind == kind).toList();
-    final color = mine.isEmpty ? _good : _bad;
-    final chip = Container(
+    final mine = problems.where((p) => p.kind == kind).length;
+    final color = mine == 0 ? _good : _bad;
+    final isSelected = selected == kind;
+    final chip = AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        color: color.withValues(alpha: isSelected ? 0.22 : 0.08),
+        border: Border.all(
+          color: color.withValues(alpha: isSelected ? 0.9 : 0.35),
+          width: isSelected ? 1.5 : 1,
+        ),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        '${kind.label}  ${mine.length}',
-        style: TextStyle(
-          fontSize: 12,
-          color: color,
-          fontWeight: FontWeight.w500,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (mine > 0) ...[
+            // Legend: the outline color on the screen.
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: kind.color,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            '${kind.label}  $mine',
+            style: TextStyle(
+              fontSize: 12,
+              color: color,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (mine == 0) return chip;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(onTap: () => onSelect(kind), child: chip),
+    );
+  }
+}
+
+/// The problems of one kind, listed over the bottom of the screen.
+class _Details extends StatelessWidget {
+  const _Details({
+    required this.kind,
+    required this.problems,
+    required this.onClose,
+  });
+
+  final ProblemKind kind;
+  final List<Problem> problems;
+  final VoidCallback onClose;
+
+  static const _max = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final rest = problems.length - _max;
+    return GestureDetector(
+      onTap: onClose,
+      child: Container(
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xEE202124),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: kind.color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${kind.label} · ${problems.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const Icon(Icons.close, size: 14, color: Colors.white70),
+              ],
+            ),
+            const SizedBox(height: 4),
+            for (final p in problems.take(_max))
+              Text(
+                p.message,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+            if (rest > 0)
+              Text(
+                '+$rest more',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+          ],
         ),
       ),
     );
-    if (mine.isEmpty) return chip;
-    return Tooltip(
-      message: mine.map((p) => p.message).join('\n'),
-      waitDuration: const Duration(milliseconds: 150),
-      child: chip,
-    );
   }
+}
+
+/// Outlines each problem where it is on the scaled screen.
+class _OutlinePainter extends CustomPainter {
+  _OutlinePainter(this.problems, this.scale, {required this.bold});
+
+  final List<Problem> problems;
+  final double scale;
+  final bool bold;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final p in problems) {
+      var r = Rect.fromLTRB(
+        p.rect.left * scale,
+        p.rect.top * scale,
+        p.rect.right * scale,
+        p.rect.bottom * scale,
+      );
+      // Keep zero-width rects (a line on the fold) visible.
+      if (r.width < 4) {
+        r = Rect.fromCenter(center: r.center, width: 4, height: r.height);
+      }
+      if (r.height < 4) {
+        r = Rect.fromCenter(center: r.center, width: r.width, height: 4);
+      }
+      canvas
+        ..drawRect(
+          r,
+          Paint()..color = p.kind.color.withValues(alpha: bold ? 0.18 : 0.08),
+        )
+        ..drawRect(
+          r.deflate(0.75),
+          Paint()
+            ..color = p.kind.color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = bold ? 2.5 : 1.5,
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OutlinePainter old) =>
+      old.scale != scale ||
+      old.bold != bold ||
+      !_sameProblems(old.problems, problems);
 }

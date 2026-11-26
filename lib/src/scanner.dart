@@ -10,26 +10,35 @@ const minTap = 48.0; // Material; iOS asks for 44
 const minFont = 11.0; // the design's smallest size
 
 enum ProblemKind {
-  overflow('Overflow'),
-  tapTarget('Tap target < 48'),
-  smallText('Text < 11 px'),
-  distorted('Distorted shape'),
-  fold('Across the fold');
+  overflow('Overflow', Color(0xFFEF6C00)),
+  tapTarget('Tap target < 48', Color(0xFFE53935)),
+  smallText('Text < 11 px', Color(0xFF8E24AA)),
+  distorted('Distorted shape', Color(0xFF1E88E5)),
+  fold('Across the fold', Color(0xFF00897B));
 
-  const ProblemKind(this.label);
+  const ProblemKind(this.label, this.color);
   final String label;
+
+  /// Outline color on the screen and dot color on the count chip.
+  final Color color;
 }
 
 class Problem {
-  const Problem(this.kind, this.message);
+  const Problem(this.kind, this.message, this.rect);
   final ProblemKind kind;
   final String message;
 
+  /// Where it is, in the pane's own (device) pixels.
+  final Rect rect;
+
   @override
   bool operator ==(Object other) =>
-      other is Problem && other.kind == kind && other.message == message;
+      other is Problem &&
+      other.kind == kind &&
+      other.message == message &&
+      other.rect == rect;
   @override
-  int get hashCode => Object.hash(kind, message);
+  int get hashCode => Object.hash(kind, message, rect);
 }
 
 /// Finds layout problems in one rendered pane.
@@ -49,10 +58,11 @@ List<Problem> scanPane(BuildContext pane, {Rect? fold}) {
   final root = pane.findRenderObject();
   if (root is! RenderBox || !root.hasSize) return const [];
   final found = <Problem>[];
-  final seen = <Problem>{};
-  void add(ProblemKind kind, String message) {
-    final p = Problem(kind, message);
-    if (seen.add(p)) found.add(p);
+  final seen = <String>{};
+  void add(ProblemKind kind, String message, Rect rect) {
+    if (seen.add('${kind.name} $message')) {
+      found.add(Problem(kind, message, rect));
+    }
   }
 
   Rect local(RenderBox box, [Rect? rect]) => MatrixUtils.transformRect(
@@ -87,10 +97,15 @@ List<Problem> scanPane(BuildContext pane, {Rect? fold}) {
           ? node.size.height
           : node.size.width;
       if (used > room + 0.5) {
+        // The flex plus the part of its children that sticks out.
+        final box = local(node);
         add(
           ProblemKind.overflow,
           '${node.direction == Axis.vertical ? 'Column' : 'Row'} '
           'overflows by ${(used - room).toStringAsFixed(1)} px',
+          node.direction == Axis.vertical
+              ? Rect.fromLTWH(box.left, box.top, box.width, used)
+              : Rect.fromLTWH(box.left, box.top, used, box.height),
         );
       }
     }
@@ -102,10 +117,15 @@ List<Problem> scanPane(BuildContext pane, {Rect? fold}) {
         TextSelection(baseOffset: 0, extentOffset: text.length),
       );
       final bottom = lines.fold<double>(0, (m, b) => math.max(m, b.bottom));
+      final box = local(node);
       // Only the bottom: wrapped lines keep their trailing space, which
       // can stick out past the right edge without hiding anything.
       if (bottom > node.size.height + 1) {
-        add(ProblemKind.overflow, '"${_snip(trimmed)}" is cut off');
+        add(
+          ProblemKind.overflow,
+          '"${_snip(trimmed)}" is cut off',
+          local(node, Rect.fromLTWH(0, 0, node.size.width, bottom)),
+        );
       }
       _visitSpans(node.text, 14, (span, size) {
         final t = span.text?.trim() ?? '';
@@ -115,11 +135,20 @@ List<Problem> scanPane(BuildContext pane, {Rect? fold}) {
           add(
             ProblemKind.smallText,
             '"${_snip(t)}" drawn at ${px.toStringAsFixed(1)} px',
+            box,
           );
         }
       });
-      if (lines.map((b) => local(node, b.toRect())).any(crossesFold)) {
-        add(ProblemKind.fold, '"${_snip(trimmed)}" crosses the fold');
+      final crossing = lines
+          .map((b) => local(node, b.toRect()))
+          .where(crossesFold)
+          .toList();
+      if (crossing.isNotEmpty) {
+        add(
+          ProblemKind.fold,
+          '"${_snip(trimmed)}" crosses the fold',
+          crossing.reduce((a, b) => a.expandToInclude(b)),
+        );
       }
     }
   }
@@ -130,17 +159,21 @@ List<Problem> scanPane(BuildContext pane, {Rect? fold}) {
     final box = e.renderObject;
     if (box is RenderBox && box.hasSize) {
       if (key == DemoKeys.button || key == DemoKeys.tile) {
-        final name = key == DemoKeys.button ? 'Button' : 'Tile';
+        final label = _firstText(box);
+        final name =
+            '${key == DemoKeys.button ? 'Button' : 'Tile'}'
+            '${label == null ? '' : ' "${_snip(label)}"'}';
         final s = box.size;
         if (s.height < minTap - 0.01 || s.width < minTap - 0.01) {
           add(
             ProblemKind.tapTarget,
             '$name ${s.width.toStringAsFixed(0)}×'
             '${s.height.toStringAsFixed(0)} px',
+            local(box),
           );
         }
         if (crossesFold(local(box))) {
-          add(ProblemKind.fold, '$name crosses the fold');
+          add(ProblemKind.fold, '$name crosses the fold', local(box));
         }
       }
       if (key == DemoKeys.avatar) {
@@ -151,6 +184,7 @@ List<Problem> scanPane(BuildContext pane, {Rect? fold}) {
             ProblemKind.distorted,
             'Avatar ${s.width.toStringAsFixed(0)}×'
             '${s.height.toStringAsFixed(0)} px, not round',
+            local(box),
           );
         }
       }
@@ -174,6 +208,20 @@ void _visitSpans(
       _visitSpans(child, size, onSpan);
     }
   }
+}
+
+/// The first piece of text inside [root], to name a control.
+String? _firstText(RenderObject root) {
+  final pending = <RenderObject>[root];
+  while (pending.isNotEmpty) {
+    final node = pending.removeAt(0);
+    if (node is RenderParagraph) {
+      final t = node.text.toPlainText().trim();
+      if (t.isNotEmpty && !_isIcon(t)) return t;
+    }
+    node.visitChildren(pending.add);
+  }
+  return null;
 }
 
 String _snip(String t) => t.length > 28 ? '${t.substring(0, 28)}…' : t;

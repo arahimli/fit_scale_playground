@@ -28,7 +28,9 @@ to fit the page.
 ## What is counted
 
 Under each pane, live, in the pane's own pixels (so the page's scaling
-does not change the numbers), in release builds:
+does not change the numbers), in release builds. Every problem is outlined
+on the screen in its color; tap a count to outline only that kind and list
+each one (e.g. `Tile "Shipping address" 263×44 px`):
 
 | Problem | Rule |
 | --- | --- |
