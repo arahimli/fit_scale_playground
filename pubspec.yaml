@@ -1,0 +1,33 @@
+name: fit_scale_playground
+description: "Interactive web playground for the fit_scale package"
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ^3.10.8
+
+dependencies:
+  flutter:
+    sdk: flutter
+  fit_scale: ^0.7.1
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Only used by test/linear_screenutil_test.dart, to prove the
+  # playground's screenutil math matches the real package.
+  flutter_screenutil: 5.9.3
+
+flutter:
+  uses-material-design: true
+  # Bundled so the page never fetches fonts from a CDN.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
